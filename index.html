@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piloto 6: Persona Synthesis Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #030712; } /* Fundo cinza-ardósia muito escuro */
+        .loader { border: 4px solid #374151; border-top: 4px solid #06b6d4; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        [x-cloak] { display: none !important; }
+        .fade-in { animation: fadeIn 0.8s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .glass-pane { background: rgba(17, 24, 39, 0.6); backdrop-filter: blur(10px); border: 1px solid rgba(55, 65, 81, 0.5); }
+        .glow-border { box-shadow: 0 0 15px rgba(6, 182, 212, 0.2), 0 0 5px rgba(6, 182, 212, 0.1); }
+        /* Efeito de Parallax de Rato */
+        .parallax-bg {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: radial-gradient(circle at 10% 20%, rgba(6, 182, 212, 0.1) 0%, transparent 30%),
+                              radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.1) 0%, transparent 30%);
+            transition: transform 0.1s ease-out;
+            z-index: 0;
+        }
+    </style>
+</head>
+<body class="text-gray-300" x-data="personaLab()" @mousemove="moveParallax">
+    <div class="parallax-bg" x-ref="parallax"></div>
+    
+    <div class="relative container mx-auto max-w-5xl p-4 min-h-screen flex items-center z-10">
+        <div class="w-full glass-pane rounded-2xl shadow-2xl p-6 md:p-8 space-y-6 glow-border">
+            <div class="text-center">
+                <h1 class="text-3xl font-bold text-white">Persona Synthesis Lab</h1>
+                <p class="text-cyan-400 mt-2">Crie, visualize e entreviste uma persona de IA unificada.</p>
+            </div>
+
+            <div class="space-y-2">
+                <label for="apiKeyInput" class="block text-lg font-semibold text-gray-200">Chave de API:</label>
+                <input type="password" id="apiKeyInput" x-model="apiKey" class="w-full p-3 bg-gray-900 border border-gray-700 rounded-lg text-gray-100 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" placeholder="Cole a sua chave de API aqui...">
+            </div>
+
+            <div class="space-y-2">
+                <label for="promptInput" class="block text-lg font-semibold text-gray-200">Descrição da Persona:</label>
+                <input type="text" id="promptInput" x-model="userInput" class="w-full p-3 bg-gray-900 border border-gray-700 rounded-lg text-gray-100 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500" placeholder="Ex: Um designer freelancer que vive em Berlim e adora café">
+            </div>
+
+            <button @click="generatePersona" :disabled="isLoading" class="w-full bg-cyan-600 text-white font-bold py-4 px-6 rounded-lg text-lg hover:bg-cyan-700 transition-all duration-300 flex items-center justify-center space-x-2" :class="{'opacity-50 cursor-not-allowed': isLoading}">
+                <i class="fas fa-magic-wand-sparkles"></i>
+                <span x-text="isLoading ? 'A sintetizar...' : 'Sintetizar Persona'"></span>
+            </button>
+
+            <div id="status" x-show="isLoading" class="flex justify-center items-center space-x-3 text-cyan-400">
+                <div class="loader"></div>
+                <span x-text="statusText"></span>
+            </div>
+            <div x-show="errorMessage" class="p-4 bg-red-900/50 text-red-300 border border-red-700 rounded-lg fade-in" x-text="errorMessage"></div>
+
+            <!-- Resultados -->
+            <div id="results" class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-gray-700" x-show="persona.bio" x-cloak>
+                <!-- Coluna da Imagem -->
+                <div class="space-y-4 fade-in">
+                    <h2 class="text-2xl font-bold text-white">Visualização da Persona</h2>
+                    <div class="w-full h-80 bg-gray-900 rounded-lg flex items-center justify-center border border-gray-700">
+                        <img x-show="persona.imageUrl" :src="persona.imageUrl" class="w-full h-full object-cover rounded-lg">
+                        <span x-show="!persona.imageUrl" class="text-gray-500">Aguardando visualização...</span>
+                    </div>
+                </div>
+                <!-- Coluna dos Detalhes -->
+                <div class="space-y-4 fade-in" style="animation-delay: 0.2s;">
+                    <h2 class="text-2xl font-bold text-white">Perfil Psicológico</h2>
+                    <div class="space-y-3">
+                        <div>
+                            <h3 class="font-semibold text-cyan-400">Nome</h3>
+                            <p x-text="persona.name"></p>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold text-cyan-400">Biografia</h3>
+                            <p class="text-sm" x-text="persona.bio"></p>
+                        </div>
+                         <div>
+                            <h3 class="font-semibold text-cyan-400">Dores (Pain Points)</h3>
+                            <ul class="list-disc pl-5 text-sm">
+                                <template x-for="pain in persona.pains" :key="pain">
+                                    <li x-text="pain"></li>
+                                </template>
+                            </ul>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold text-cyan-400">Motivações</h3>
+                            <ul class="list-disc pl-5 text-sm">
+                                <template x-for="goal in persona.goals" :key="goal">
+                                    <li x-text="goal"></li>
+                                </template>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="//unpkg.com/alpinejs" defer></script>
+    <script>
+        function personaLab() {
+            return {
+                apiKey: '',
+                userInput: '',
+                isLoading: false,
+                statusText: '',
+                errorMessage: '',
+                persona: {
+                    name: null,
+                    bio: null,
+                    pains: [],
+                    goals: [],
+                    imagePrompt: null,
+                    imageUrl: null,
+                },
+
+                moveParallax(event) {
+                    const el = this.$refs.parallax;
+                    const x = (event.clientX / window.innerWidth - 0.5) * 30;
+                    const y = (event.clientY / window.innerHeight - 0.5) * 30;
+                    el.style.transform = `translateX(${x}px) translateY(${y}px)`;
+                },
+
+                async generatePersona() {
+                    if (!this.apiKey) { this.errorMessage = 'Por favor, insira a sua chave de API.'; return; }
+                    if (!this.userInput) { this.errorMessage = 'Por favor, insira uma descrição.'; return; }
+
+                    this.isLoading = true;
+                    this.errorMessage = '';
+                    this.resetPersona();
+
+                    try {
+                        this.statusText = 'A gerar perfil psicológico...';
+                        await this.generateProfile();
+                        
+                        this.statusText = 'A gerar visualização (avatar)...';
+                        await this.generateAvatar();
+
+                        this.statusText = 'Persona sintetizada.';
+                    } catch (error) {
+                        this.errorMessage = `Falha na geração: ${error.message}`;
+                    } finally {
+                        this.isLoading = false;
+                    }
+                },
+
+                resetPersona() {
+                    this.persona = { name: null, bio: null, pains: [], goals: [], imagePrompt: null, imageUrl: null };
+                },
+
+                async generateProfile() {
+                    const schema = {
+                        type: "OBJECT",
+                        properties: {
+                            "name": { type: "STRING", description: "Um nome fictício plausível para esta persona." },
+                            "bio": { type: "STRING", description: "Uma breve biografia (2-3 frases) que captura a essência da persona." },
+                            "pains": { type: "ARRAY", items: { type: "STRING" }, description: "3 dores ou frustrações principais desta persona." },
+                            "goals": { type: "ARRAY", items: { type: "STRING" }, description: "3 objetivos ou motivações principais desta persona." },
+                            "image_prompt": { type: "STRING", description: "Um prompt de 50 palavras para um gerador de imagem, descrevendo a aparência física desta persona (ex: 'foto de estúdio, um homem de 35 anos, cabelo escuro, óculos, sorrindo')." }
+                        },
+                        required: ["name", "bio", "pains", "goals", "image_prompt"]
+                    };
+                    const payload = {
+                        contents: [{ parts: [{ text: `Crie um perfil de persona detalhado para: "${this.userInput}"` }] }],
+                        generationConfig: { responseMimeType: "application/json", responseSchema: schema }
+                    };
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${this.apiKey}`;
+                    
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error('Falha ao gerar o perfil de texto.');
+                    
+                    const data = await response.json();
+                    const profile = JSON.parse(data.candidates[0].content.parts[0].text);
+                    this.persona.name = profile.name;
+                    this.persona.bio = profile.bio;
+                    this.persona.pains = profile.pains;
+                    this.persona.goals = profile.goals;
+                    this.persona.imagePrompt = profile.image_prompt;
+                },
+
+                async generateAvatar() {
+                    if (!this.persona.imagePrompt) throw new Error("O prompt de imagem não foi gerado.");
+                    
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${this.apiKey}`;
+                    const payload = {
+                        instances: { prompt: this.persona.imagePrompt },
+                        parameters: { "sampleCount": 1 }
+                    };
+                    
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error('Falha ao gerar a imagem do avatar.');
+                    
+                    const data = await response.json();
+                    if (data.predictions && data.predictions.length > 0) {
+                        this.persona.imageUrl = `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+                    }
+                }
+            };
+        }
+    </script>
+</body>
+</html>
+
